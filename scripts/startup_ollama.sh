@@ -93,8 +93,92 @@ echo "  kill $OLLAMA_PID"
 echo "  or use: pkill ollama"
 echo ""
 
+# Step 6: Set up color wrapper and aliases for lab exercises
+echo "Step 6: Setting up color aliases for lab exercises..."
 
-# Step 6: Display status
+# Create a dedicated file for ollama colors
+cat > ~/.ollama_colors.sh << 'EOF'
+# ======================================
+# Ollama Color Wrapper for Labs
+# ======================================
+
+# Main wrapper function - reads color AND context from environment variables
+ollama() {
+    if [ "${1:-}" = "run" ]; then
+        local color="${OLLAMA_COLOR:-\033[1;37m}"
+        local reset="\033[0m"
+        local context="${OLLAMA_CONTEXT:-}"
+
+        # Count positional (non-flag) args after "run" to distinguish
+        # one-shot ("run <model> <prompt>") from interactive ("run <model>").
+        # Piping to sed breaks the REPL because ollama sees a non-TTY stdout.
+        local positional=0
+        local skip=0
+        local arg
+        for arg in "${@:2}"; do
+            if [ "$skip" = "1" ]; then skip=0; continue; fi
+            case "$arg" in
+                --format|--keepalive) skip=1 ;;
+                -*) ;;
+                *) positional=$((positional+1)) ;;
+            esac
+        done
+
+        # Print context label if set
+        if [ -n "$context" ]; then
+            echo -e "\n${color}${context}${reset}"
+        fi
+
+        if [ "$positional" -ge 2 ]; then
+            # One-shot: pipe through sed for line-by-line coloring.
+            # Suppress stderr (GIN log lines) which can interleave and reset colors.
+            # Use sed in unbuffered mode to preserve token-by-token streaming.
+            command ollama "$@" 2>/dev/null | sed -u "s/^/$(printf "${color}")/" | sed -u "s/$/$(printf "${reset}")/"
+        else
+            # Interactive REPL: leave stdout attached to the terminal.
+            printf "${color}"
+            command ollama "$@"
+            local rc=$?
+            printf "${reset}"
+            return $rc
+        fi
+    else
+        command ollama "$@"
+    fi
+}
+
+# Quick color switchers - just type the color name!
+alias cyan="export OLLAMA_COLOR='\033[1;36m'; export OLLAMA_CONTEXT=''"
+alias green="export OLLAMA_COLOR='\033[1;32m'; export OLLAMA_CONTEXT=''"
+alias yellow="export OLLAMA_COLOR='\033[1;33m'; export OLLAMA_CONTEXT=''"
+alias blue="export OLLAMA_COLOR='\033[1;34m'; export OLLAMA_CONTEXT=''"
+alias magenta="export OLLAMA_COLOR='\033[1;35m'; export OLLAMA_CONTEXT=''"
+alias white="export OLLAMA_COLOR='\033[1;37m'; export OLLAMA_CONTEXT=''"
+
+# Discipline-specific colors with context labels
+alias ds-color="export OLLAMA_COLOR='\033[1;34m'; export OLLAMA_CONTEXT='📊 Context: Data Science'"
+alias ai-color="export OLLAMA_COLOR='\033[1;35m'; export OLLAMA_CONTEXT='📋 Context: Traditional AI'"
+alias ml-color="export OLLAMA_COLOR='\033[1;32m'; export OLLAMA_CONTEXT='🎯 Context: Machine Learning'"
+alias dl-color="export OLLAMA_COLOR='\033[1;36m'; export OLLAMA_CONTEXT='🧠 Context: Deep Learning'"
+alias gen-color="export OLLAMA_COLOR='\033[1;33m'; export OLLAMA_CONTEXT='✨ Context: Generative AI'"
+EOF
+
+# Add source line to .bashrc if not already present
+if ! grep -q ".ollama_colors.sh" ~/.bashrc; then
+    echo "" >> ~/.bashrc
+    echo "# Source Ollama color aliases for labs" >> ~/.bashrc
+    echo "[ -f ~/.ollama_colors.sh ] && source ~/.ollama_colors.sh" >> ~/.bashrc
+    echo "✓ Color aliases configured in ~/.bashrc"
+else
+    echo "✓ Color aliases already configured in ~/.bashrc"
+fi
+
+# Source the file NOW to make aliases available immediately
+source ~/.ollama_colors.sh
+echo "✓ Color aliases loaded and ready to use"
+echo ""
+
+# Step 7: Display status
 echo "========================================"
 echo "Status: Ollama Ready for Labs"
 echo "========================================"
@@ -104,6 +188,16 @@ ollama list
 echo ""
 echo "Ollama API endpoint: http://localhost:11434"
 echo "Ollama PID: $OLLAMA_PID"
+echo ""
+echo "Color aliases available:"
+echo "  ds-color  - Data Science (Blue)"
+echo "  ai-color  - Traditional AI (Magenta)"
+echo "  ml-color  - Machine Learning (Green)"
+echo "  dl-color  - Deep Learning (Cyan)"
+echo "  gen-color - Generative AI (Yellow)"
+echo ""
+echo "Usage: Type 'ds-color' then run your ollama commands"
+echo "       Context labels will appear before model output"
 echo ""
 echo "To stop Ollama later, run:"
 echo "  kill $OLLAMA_PID"
